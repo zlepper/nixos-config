@@ -266,6 +266,8 @@ btrfs filesystem resize <sata-devid>:max /                         # WD keeps SA
 $INH btrfs balance start -mconvert=raid1 /
 btrfs filesystem df /                                              # expect: Data single, Metadata+System RAID1
 ```
+**Expect the desktop session to die when the replace finishes.** The pool's `/dev/disk/by-uuid` link pointed at the replaced device. When that device leaves the pool, systemd sees the link vanish and stops the mounts and `local-fs.target`. The unmounts fail (the filesystems are busy), so the data stays safe, but your session and the nix daemon are stopped. Run the replace from a root TTY with nothing important open, and **reboot** right after it finishes, then do the resize and the balance.
+
 If the machine reboots in the middle: both devices are in the config, so it boots, and the replace resumes or can be restarted. An interrupted balance can be restarted the same way.
 
 ---

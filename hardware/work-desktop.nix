@@ -54,23 +54,27 @@ in
     options = [ "subvol=@nix" ] ++ btrfsOpts;
   };
 
-  # SATA SSD p2: pool member until the WD disk replaces it, then /data.
+  # SATA SSD p2: /data.
   boot.initrd.luks.devices."luks-ef1a2521-5cf2-4007-8ecc-b171e3600361" =
     luks "ef1a2521-5cf2-4007-8ecc-b171e3600361";
 
-  # TEMPORARY during the btrfs migration: rescue shell if the initrd fails to boot.
-  boot.initrd.systemd.emergencyAccess = true;
+  # Samsung NVMe p2: pool member.
+  boot.initrd.luks.devices."luks-a868d606-7e42-4f31-a410-cb2323e0da79" =
+    luks "a868d606-7e42-4f31-a410-cb2323e0da79";
+
+  # WD NVMe p1: pool member (replaces SATA p2 in the pool).
+  boot.initrd.luks.devices."luks-69e4857e-dd1f-4466-81a4-fd2d2e79ba78" =
+    luks "69e4857e-dd1f-4466-81a4-fd2d2e79ba78";
 
   fileSystems."/home" = {
-    device = "/dev/disk/by-uuid/808b67f2-8102-462e-af1a-0b0b860c8ea2";
-    fsType = "ext4";
+    device = pool;
+    fsType = "btrfs";
+    options = [ "subvol=@home" ] ++ btrfsOpts;
   };
 
-  boot.initrd.luks.devices."luks-ad3fca90-eebe-4e31-96c4-46d3f1b6e4f1" =
-    luks "ad3fca90-eebe-4e31-96c4-46d3f1b6e4f1";
-
+  # SATA SSD p2.
   fileSystems."/data" = {
-    device = "/dev/disk/by-uuid/4a172187-4bf8-460a-99dd-ace508b8d25c";
+    device = "/dev/disk/by-uuid/cd1db1d8-7dbb-4d71-8130-bcd54e625fbe";
     fsType = "btrfs";
     options = [
       "subvol=@data"
@@ -84,9 +88,6 @@ in
       "nodev"
     ];
   };
-
-  boot.initrd.luks.devices."luks-7da2e744-45ca-4d4b-a58e-edab3f92b966" =
-    luks "7da2e744-45ca-4d4b-a58e-edab3f92b966";
 
   fileSystems."/boot" = {
     device = "/dev/disk/by-uuid/F6A6-D664";
