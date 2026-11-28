@@ -7,7 +7,13 @@
 # Networking: the host is on WiFi, and a WiFi client can only send frames from its own MAC,
 # so the VM cannot be bridged onto the LAN. It sits behind NAT instead, with mDNS reflected
 # by avahi and selected ports forwarded from the LAN. Once the host is wired, switch the
-# domain's <interface> to a bridge on the wired NIC and drop the NAT/forward/reflector parts.
+# domain's <interface> to a bridge on the wired NIC and drop the NAT/forward/reflector/IPv6
+# proxy parts.
+#
+# IPv6 (needed for Matter) is routed, not NATed: the VM gets an address inside the LAN's /64
+# (radvd on the bridge, prefix not on-link, so the VM sends everything via the host), the
+# host routes that /128 to the bridge, and ndppd answers neighbor solicitations for it on
+# the LAN so other devices see the VM as on-link.
 #
 # Changes to the XML below update libvirt's persistent definition on rebuild, but only take
 # effect when the VM is cold-started (`virsh shutdown homeassistant && virsh start homeassistant`).
@@ -45,9 +51,22 @@ let
   vmIp = "192.168.150.10";
 
   lanInterface = "wlp3s0";
+
+  # The LAN's IPv6 /64. The router does no IPv6; this ULA prefix is advertised by the IKEA
+  # DIRIGERA hub (Thread border router). If the hub is reset or the router starts doing
+  # IPv6, update it from `ip -6 route show dev wlp3s0`.
+  lanIpv6Prefix = "fdc3:afcb:35d0:1138";
+  # EUI-64 address derived from vmMac. HAOS must use `ipv6 addr_gen_mode eui64` and
+  # `ip6_privacy disabled` (set with `ha network update enp1s0 ...`) so it picks exactly this.
+  vmIpv6 = "${lanIpv6Prefix}:5054:ff:fea1:385e";
   # TCP ports forwarded from the host's LAN address to HA.
-  # HA serves its UI on port 80 in this VM (not the usual 8123).
-  lanForwardPorts = [ 80 ];
+  # 80: HA serves its UI on port 80 in this VM (not the usual 8123).
+  # 1400: Sonos speakers push events back to HA here. HA must advertise the host's LAN address
+  #       for this (`sonos: media_player: advertise_addr:` in HA's configuration.yaml).
+  lanForwardPorts = [
+    80
+    1400
+  ];
 
   # USB radios (Zigbee/Z-Wave/Thread) to pass through, e.g. { vendor = "0x10c4"; product = "0xea60"; }.
   # Find the IDs with `nix-shell -p usbutils --run lsusb`. The VM still boots if a device is missing,
@@ -149,6 +168,26 @@ let
         ${usbHostdevXml}
       </devices>
     </domain>
+  '';
+
+  # libvirt disables IPv6 on bridges whose network has no IPv6 address, and the /128 route
+  # disappears with the bridge, so this runs whenever the network starts (libvirt hook) and
+  # once after provisioning (homeassistant-vm-ipv6). Idempotent.
+  ipv6BridgeSetup = pkgs.writeShellScript "homeassistant-ipv6-bridge-setup" ''
+    set -euo pipefail
+    PATH=${
+      lib.makeBinPath [
+        pkgs.iproute2
+        pkgs.procps
+        config.systemd.package
+      ]
+    }
+    sysctl -q -w net.ipv6.conf.${bridgeName}.disable_ipv6=0 \
+                 net.ipv6.conf.${bridgeName}.accept_ra=0 \
+                 net.ipv6.conf.${bridgeName}.autoconf=0
+    ip -6 route replace ${vmIpv6}/128 dev ${bridgeName}
+    # radvd only starts advertising once the bridge has a link-local address.
+    systemctl --no-block try-restart radvd.service
   '';
 
   virshPath = [ config.virtualisation.libvirtd.package ];
@@ -270,6 +309,50 @@ in
       67
     ];
     allowedTCPPorts = [ 53 ];
+  };
+
+  # --- IPv6 (see the header comment) ---
+  boot.kernel.sysctl."net.ipv6.conf.all.forwarding" = 1;
+
+  virtualisation.libvirtd.hooks.network."homeassistant-ipv6" =
+    pkgs.writeShellScript "homeassistant-ipv6-hook" ''
+      # Args: <network> <operation> <sub-operation> <extra>
+      if [ "$1" = ${networkName} ] && [ "$2" = started ]; then
+        exec ${ipv6BridgeSetup}
+      fi
+    '';
+
+  systemd.services.homeassistant-vm-ipv6 = {
+    description = "Route IPv6 to the Home Assistant VM";
+    wantedBy = [ "multi-user.target" ];
+    requires = [ "homeassistant-vm.service" ];
+    after = [ "homeassistant-vm.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = ipv6BridgeSetup;
+    };
+  };
+
+  services.radvd = {
+    enable = true;
+    config = ''
+      interface ${bridgeName} {
+        IgnoreIfMissing on;
+        AdvSendAdvert on;
+        MaxRtrAdvInterval 100;
+        # Not on-link: the VM sends all IPv6 traffic, including to LAN devices, via the host.
+        prefix ${lanIpv6Prefix}::/64 {
+          AdvOnLink off;
+          AdvAutonomous on;
+        };
+      };
+    '';
+  };
+
+  services.ndppd = {
+    enable = true;
+    proxies.${lanInterface}.rules."${vmIpv6}/128".method = "static";
   };
 
   # Reflect mDNS so HA's zeroconf discovery sees devices on the LAN.
