@@ -16,7 +16,11 @@
 
   virtualisation.spiceUSBRedirection.enable = true;
 
-  boot.extraModprobeConfig = "options kvm_amd nested=1";
+  # Only the module matching the CPU vendor loads; the other line is ignored.
+  boot.extraModprobeConfig = ''
+    options kvm_amd nested=1
+    options kvm_intel nested=1
+  '';
 
   #dconf.settings = {
   #"org/virt-manager/virt-manager/connections" = {

@@ -5,6 +5,7 @@
     ./hardware/home-laptop.nix
     ./configuration.nix
     ./gaming.nix
+    ./hardware/virtualization.nix
   ];
 
   networking.hostName = "home-laptop";

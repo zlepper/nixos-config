@@ -26,6 +26,9 @@
   ];
   boot.initrd.kernelModules = [ ];
   boot.kernelModules = [ "kvm-intel" ];
+
+  # GTX 1070 (Pascal) is no longer supported by the 590+ drivers.
+  hardware.nvidia.package = config.boot.kernelPackages.nvidiaPackages.legacy_580;
   boot.extraModulePackages = [ ];
 
   fileSystems."/" = {
