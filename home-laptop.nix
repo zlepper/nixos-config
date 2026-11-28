@@ -1,4 +1,4 @@
-{ ... }:
+{ unstable, ... }:
 
 {
   imports = [
@@ -10,6 +10,10 @@
   networking.hostName = "home-laptop";
 
   use-home-manager.enable = true;
+
+  environment.systemPackages = [
+    unstable.claude-code
+  ];
 
   # This value determines the NixOS release from which the default
   # settings for stateful data, like file locations and database versions
