@@ -6,6 +6,8 @@
     ./configuration.nix
     ./gaming.nix
     ./hardware/virtualization.nix
+    ./hardware/always-on.nix
+    ./software/home-assistant-vm.nix
   ];
 
   networking.hostName = "home-laptop";

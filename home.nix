@@ -15,7 +15,8 @@ let
             git reset .
             git checkout .
   '';
-in {
+in
+{
   imports = [
     ./software/development/dotnet.nix
     ./software/development/javascript.nix
@@ -76,8 +77,6 @@ in {
     file
     dig
   ];
-
-  
 
   # basic configuration of git, please change to your own
   programs.git = {

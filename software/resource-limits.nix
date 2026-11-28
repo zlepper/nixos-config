@@ -7,15 +7,14 @@
 
 let
   cfg = config.resourceLimits;
-  properties =
-    [
-      "Delegate=yes"
-      "CPUWeight=10"
-      "IOWeight=10"
-    ]
-    ++ lib.optional (cfg.memoryHigh != null) "MemoryHigh=${cfg.memoryHigh}"
-    ++ lib.optional (cfg.memoryMax != null) "MemoryMax=${cfg.memoryMax}"
-    ++ lib.optional (cfg.cpuCores != null) "CPUQuota=${toString (cfg.cpuCores * 100)}%";
+  properties = [
+    "Delegate=yes"
+    "CPUWeight=10"
+    "IOWeight=10"
+  ]
+  ++ lib.optional (cfg.memoryHigh != null) "MemoryHigh=${cfg.memoryHigh}"
+  ++ lib.optional (cfg.memoryMax != null) "MemoryMax=${cfg.memoryMax}"
+  ++ lib.optional (cfg.cpuCores != null) "CPUQuota=${toString (cfg.cpuCores * 100)}%";
   lowPriorityCommand = pkgs.writeShellScriptBin "lowprio" ''
     ${cfg.runPrefix} -- "$@"
   '';
@@ -59,7 +58,12 @@ in
       # No exec: Konsole moves the terminal's foreground process group leader into its tab
       # cgroup, so the leader must stay outside the scope or the scope gets emptied
       ${pkgs.systemd}/bin/systemd-run --user --scope --quiet ${
-        lib.escapeShellArgs (lib.concatMap (p: [ "-p" p ]) properties)
+        lib.escapeShellArgs (
+          lib.concatMap (p: [
+            "-p"
+            p
+          ]) properties
+        )
       }'';
 
     home.packages = [ lowPriorityCommand ];

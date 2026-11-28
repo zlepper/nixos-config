@@ -11,13 +11,22 @@ let
   campBenchShield = pkgs.writeShellApplication {
     name = "camp-bench-shield";
     inheritPath = false;
-    runtimeInputs = with pkgs; [ coreutils gnugrep util-linux getent ];
+    runtimeInputs = with pkgs; [
+      coreutils
+      gnugrep
+      util-linux
+      getent
+    ];
     text = builtins.readFile ./camp-bench-shield;
   };
   campBtrfs = pkgs.writeShellApplication {
     name = "camp-btrfs";
     inheritPath = false;
-    runtimeInputs = with pkgs; [ coreutils util-linux btrfs-progs ];
+    runtimeInputs = with pkgs; [
+      coreutils
+      util-linux
+      btrfs-progs
+    ];
     text = builtins.readFile ./camp-btrfs;
   };
   nopasswd = pkg: {
@@ -26,12 +35,18 @@ let
   };
 in
 {
-  environment.systemPackages = [ campBenchShield campBtrfs ];
+  environment.systemPackages = [
+    campBenchShield
+    campBtrfs
+  ];
 
   security.sudo.extraRules = [
     {
       users = [ username ];
-      commands = [ (nopasswd campBenchShield) (nopasswd campBtrfs) ];
+      commands = [
+        (nopasswd campBenchShield)
+        (nopasswd campBtrfs)
+      ];
     }
   ];
 

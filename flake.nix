@@ -47,7 +47,9 @@
         hostModule:
         nixpkgs.lib.nixosSystem {
           inherit system;
-          specialArgs = allInputs // { inherit username; };
+          specialArgs = allInputs // {
+            inherit username;
+          };
           modules = [
             hostModule
             ./home-manager-module.nix
