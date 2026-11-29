@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795960748,
-        "narHash": "sha256-glwiePd4dx1E30WfRMxHzXIPO+eQ/brusjg+0E0jEKE=",
+        "lastModified": 1795966334,
+        "narHash": "sha256-cu49L8ALsd9Sm0sDLpE+klRZPNYSX1sjczJyGHlHC6w=",
         "owner": "zlepper",
         "repo": "cf-nix-cache",
-        "rev": "b1dff19e5e1556f0b3b8a57c93f6c32ea2131d06",
+        "rev": "38432c8f57c6a0a8082cca5813b1fd536ccf8ea6",
         "type": "github"
       },
       "original": {
