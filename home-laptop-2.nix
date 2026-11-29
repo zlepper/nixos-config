@@ -14,6 +14,7 @@
     pkgs.ripgrep
     pkgs.postman
     unstable.gh
+    unstable.cf
   ];
 
   system.stateVersion = "25.05";
