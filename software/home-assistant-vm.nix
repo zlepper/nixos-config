@@ -51,6 +51,8 @@ let
   vmIp = "192.168.150.10";
 
   lanInterface = "wlp3s0";
+  # The host's LAN address (DHCP reservation in the router). ha.zlepper.dk resolves here.
+  hostLanIp = "192.168.0.131";
 
   # The LAN's IPv6 /64. The router does no IPv6; this ULA prefix is advertised by the IKEA
   # DIRIGERA hub (Thread border router). If the hub is reset or the router starts doing
@@ -59,14 +61,24 @@ let
   # EUI-64 address derived from vmMac. HAOS must use `ipv6 addr_gen_mode eui64` and
   # `ip6_privacy disabled` (set with `ha network update enp1s0 ...`) so it picks exactly this.
   vmIpv6 = "${lanIpv6Prefix}:5054:ff:fea1:385e";
+
+  # Wake-on-LAN relay (see below): HA sends to hostIp:wolPort, the host re-broadcasts here.
+  lanBroadcast = "192.168.0.255";
+  wolPort = 9;
   # TCP ports forwarded from the host's LAN address to HA.
   # 80: HA serves its UI on port 80 in this VM (not the usual 8123).
   # 1400: Sonos speakers push events back to HA here. HA must advertise the host's LAN address
   #       for this (`sonos: media_player: advertise_addr:` in HA's configuration.yaml).
+  # 9000: OCPP central system (the "ocpp" integration); the Autel car charger connects here.
   lanForwardPorts = [
     80
     1400
+    9000
   ];
+  # LAN 443 (https://ha.zlepper.dk) goes to the "NGINX Home Assistant SSL proxy" app, which
+  # publishes on 8443 inside the VM: Docker publishes app ports on every VM address, and the
+  # Tailscale app already serves the ts.net URL on 443 of HA's tailnet IP.
+  haHttpsVmPort = 8443;
 
   # USB radios (Zigbee/Z-Wave/Thread) to pass through, e.g. { vendor = "0x10c4"; product = "0xea60"; }.
   # Find the IDs with `nix-shell -p usbutils --run lsusb`. The VM still boots if a device is missing,
@@ -295,18 +307,40 @@ in
     enable = true;
     internalInterfaces = [ bridgeName ];
     externalInterface = lanInterface;
-    forwardPorts = map (port: {
-      sourcePort = port;
-      proto = "tcp";
-      destination = "${vmIp}:${toString port}";
-    }) lanForwardPorts;
+    forwardPorts =
+      map (port: {
+        sourcePort = port;
+        proto = "tcp";
+        destination = "${vmIp}:${toString port}";
+      }) lanForwardPorts
+      ++ [
+        {
+          sourcePort = 443;
+          proto = "tcp";
+          destination = "${vmIp}:${toString haHttpsVmPort}";
+        }
+      ];
+    # Hairpin for https://ha.zlepper.dk (HA's internal_url) from the host itself and from the VM,
+    # which forwardPorts doesn't cover (it only matches traffic arriving on lanInterface). Not
+    # loopbackIPs: with internalInterfaces set, its iptables backend emits `-i` in POSTROUTING.
+    # The nixos-nat-* chains are flushed when the NAT setup stops, so no extraStopCommands.
+    extraCommands = ''
+      iptables -w -t nat -A nixos-nat-out -d ${hostLanIp} -p tcp --dport 443 \
+        -j DNAT --to-destination ${vmIp}:${toString haHttpsVmPort}
+      iptables -w -t nat -A nixos-nat-pre -i ${bridgeName} -d ${hostLanIp} -p tcp --dport 443 \
+        -j DNAT --to-destination ${vmIp}:${toString haHttpsVmPort}
+      # The VM reaching itself through the host: masquerade so replies come back via the host.
+      iptables -w -t nat -A nixos-nat-post -s ${vmIp} -d ${vmIp} -p tcp --dport ${toString haHttpsVmPort} \
+        -j MASQUERADE
+    '';
   };
 
-  # DHCP and DNS from libvirt's dnsmasq for the VM.
+  # DHCP and DNS from libvirt's dnsmasq for the VM, and the Wake-on-LAN relay.
   networking.firewall.interfaces.${bridgeName} = {
     allowedUDPPorts = [
       53
       67
+      wolPort
     ];
     allowedTCPPorts = [ 53 ];
   };
@@ -353,6 +387,26 @@ in
   services.ndppd = {
     enable = true;
     proxies.${lanInterface}.rules."${vmIpv6}/128".method = "static";
+  };
+
+  # --- Wake-on-LAN relay ---
+  # A broadcast from the VM never leaves the NAT network. HA sends magic packets to the host's
+  # bridge address instead (wake_on_lan broadcast_address = hostIp, port = wolPort), and this
+  # re-broadcasts each one on the LAN. Bound to hostIp, so its own LAN broadcast can't loop back.
+  systemd.services.homeassistant-wol-relay = {
+    description = "Relay Wake-on-LAN packets from the Home Assistant VM to the LAN";
+    wantedBy = [ "multi-user.target" ];
+    # hostIp only exists once libvirt has started the network.
+    requires = [ "homeassistant-vm.service" ];
+    after = [ "homeassistant-vm.service" ];
+    serviceConfig = {
+      ExecStart = "${pkgs.socat}/bin/socat -u UDP4-RECV:${toString wolPort},bind=${hostIp} UDP4-DATAGRAM:${lanBroadcast}:${toString wolPort},broadcast";
+      Restart = "always";
+      RestartSec = 5;
+      DynamicUser = true;
+      AmbientCapabilities = [ "CAP_NET_BIND_SERVICE" ];
+      CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
+    };
   };
 
   # Reflect mDNS so HA's zeroconf discovery sees devices on the LAN.
