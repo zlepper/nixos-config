@@ -1,9 +1,14 @@
-# Builds every nixosConfiguration and pushes the results to cf-nix-cache.
+# Builds what's missing from cf-nix-cache for every nixosConfiguration, and pushes it.
 #
-# All hosts are built by a single `nix build`, so derivations they share are built once.
-# Anything already in cf-nix-cache or on cache.nixos.org is substituted, not rebuilt.
-# Every derivation that builds successfully is pushed, even when another one fails, so a
-# single broken package never throws away hours of other builds.
+# `cf-nix-cache plan` walks each host's derivation graph through trivial derivations (the
+# toplevel, etc, system-path, unit files, ...) and stops at real packages: those already in
+# cf-nix-cache or on cache.nixos.org are skipped without downloading anything, and only the
+# missing ones are built, in one `nix build` so derivations shared between hosts build once.
+# Trivial derivations are never built here; machines build them locally in seconds.
+#
+# Every derivation that builds is pushed, even when another fails. Each host is then pinned
+# as ci-<host> through one synthetic store path referencing its packages (`nix-store -r` on it
+# prefetches the host's packages); a host whose packages aren't all cached keeps its old pin.
 name: build
 
 on:
@@ -37,21 +42,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # NixOS closures are large; GitHub runners start with limited free disk.
-      - name: Free disk space
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
-            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
-          sudo docker image prune --all --force >/dev/null
-          df -h /
-
       # nix-daemon runs this after every successful build; the push step uploads the list.
       - name: Record built paths
         run: |
-          cat >"$RUNNER_TEMP/post-build-hook.sh" <<'EOF'
+          cat >"$RUNNER_TEMP/post-build-hook.sh" <<'HOOK'
           #!/bin/sh
           printf '%s\n' $OUT_PATHS >>/tmp/cf-nix-cache-built
-          EOF
+          HOOK
           chmod 755 "$RUNNER_TEMP/post-build-hook.sh"
 
       - uses: cachix/install-nix-action@v32
@@ -64,33 +61,42 @@ jobs:
           url: https://cf-nix-cache.zlepper.workers.dev
           public-key: cf-nix-cache-zlepper-1:jLx/XLsAoplveTJERvTMKiJOY5manU4uvBngrf7C+s4=
 
-      - name: Build all hosts
+      - name: Plan
+        id: plan
+        run: |
+          nix eval --json .#nixosConfigurations \
+            --apply 'cs: builtins.mapAttrs (_: c: c.config.system.build.toplevel.drvPath) cs' >"$RUNNER_TEMP/hosts.json"
+          jq -r 'to_entries[] | "\(.key)=\(.value)"' "$RUNNER_TEMP/hosts.json" | xargs cf-nix-cache plan >"$RUNNER_TEMP/plan.json"
+          echo "build=$(jq '.build | length' "$RUNNER_TEMP/plan.json")" >>"$GITHUB_OUTPUT"
+
+      # NixOS closures are large; GitHub runners start with limited free disk.
+      - name: Free disk space
+        if: steps.plan.outputs.build != '0'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force >/dev/null
+          df -h /
+
+      - name: Build missing packages
+        if: steps.plan.outputs.build != '0'
         # Leaves time for the push step before the job's own timeout.
         timeout-minutes: 300
         run: |
-          mapfile -t hosts < <(nix eval --json .#nixosConfigurations --apply builtins.attrNames | jq -r '.[]')
-          printf '%s\n' "${hosts[@]}" >"$RUNNER_TEMP/hosts"
-          targets=()
-          for h in "${hosts[@]}"; do targets+=(".#nixosConfigurations.$h.config.system.build.toplevel"); done
+          mapfile -t targets < <(jq -r '.build[] + "^*"' "$RUNNER_TEMP/plan.json")
           nix build --print-build-logs --keep-going --no-link "${targets[@]}"
 
       # Runs even if the build failed, timed out or was cancelled by a newer push. A failed
       # upload still commits everything that doesn't depend on it, and pins are still set.
-      - name: Push built paths and pin hosts
-        if: ${{ always() && github.event_name != 'pull_request' }}
+      - name: Push and pin
+        if: ${{ always() && github.event_name != 'pull_request' && steps.plan.outcome == 'success' }}
         run: |
           status=0
           if [ -s /tmp/cf-nix-cache-built ]; then
             sort -u /tmp/cf-nix-cache-built | cf-nix-cache push --stdin --logs || status=$?
           fi
-          [ -f "$RUNNER_TEMP/hosts" ] || exit "$status"
-          while read -r h; do
-            out="$(nix eval --raw ".#nixosConfigurations.$h.config.system.build.toplevel.outPath")"
-            # Only pin closures that made it into the cache; otherwise keep the previous pin.
-            if nix path-info --store "$CF_NIX_CACHE_URL" "$out" >/dev/null 2>&1; then
-              cf-nix-cache pin "ci-$h" "$out"
-            else
-              echo "::warning::$h is not in the cache; its previous ci-$h pin is kept"
-            fi
-          done <"$RUNNER_TEMP/hosts"
+          for h in $(jq -r '.roots | keys[]' "$RUNNER_TEMP/plan.json"); do
+            jq -r --arg h "$h" '.roots[$h][]' "$RUNNER_TEMP/plan.json" | cf-nix-cache pin-roots --stdin "ci-$h" ||
+              echo "::warning::$h: not all of its packages are in the cache; its previous ci-$h pin is kept"
+          done
           exit "$status"
