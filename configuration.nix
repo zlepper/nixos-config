@@ -7,6 +7,7 @@
 {
   imports = [
     ./gc.nix
+    ./software/binary-cache.nix
     ./software/tailscale.nix
     ./software/fish.nix
     ./software/docker.nix

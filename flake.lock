@@ -1,5 +1,25 @@
 {
   "nodes": {
+    "cf-nix-cache": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1795947869,
+        "narHash": "sha256-MEl3B8QMBOMogezxkMEOJayaDFJ69j5fd0loD7np8aw=",
+        "owner": "zlepper",
+        "repo": "cf-nix-cache",
+        "rev": "9cee7d3159498e83ba3ecd323d6e8f52dacc68df",
+        "type": "github"
+      },
+      "original": {
+        "owner": "zlepper",
+        "repo": "cf-nix-cache",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -58,6 +78,7 @@
     },
     "root": {
       "inputs": {
+        "cf-nix-cache": "cf-nix-cache",
         "home-manager": "home-manager",
         "nixpkgs": "nixpkgs",
         "nuget-secret-cli-credentials": "nuget-secret-cli-credentials",

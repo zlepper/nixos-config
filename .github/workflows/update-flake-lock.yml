@@ -1,0 +1,42 @@
+# Nightly: bump every flake input and commit the new flake.lock to master.
+# build.yml then builds all hosts and fills cf-nix-cache.
+name: update flake.lock
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the flake.lock commit
+  actions: write # start build.yml
+
+concurrency:
+  group: update-flake-lock
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+
+      - name: Update inputs
+        run: nix flake update 2>&1 | tee "$RUNNER_TEMP/update.log"
+
+      - name: Commit, push and build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet flake.lock; then
+            echo "flake.lock is already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          { echo "flake.lock: update"; echo; cat "$RUNNER_TEMP/update.log"; } >"$RUNNER_TEMP/msg"
+          git commit --file "$RUNNER_TEMP/msg" flake.lock
+          git push
+          # Pushes made with GITHUB_TOKEN don't trigger workflows, so start the build explicitly.
+          gh workflow run build.yml --ref "$GITHUB_REF_NAME"

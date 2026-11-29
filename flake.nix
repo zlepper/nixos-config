@@ -22,6 +22,10 @@
       url = "github:zlepper/nuget-secret-cli-credentials";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    cf-nix-cache = {
+      url = "github:zlepper/cf-nix-cache";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
