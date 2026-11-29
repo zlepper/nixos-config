@@ -74,19 +74,23 @@ jobs:
           for h in "${hosts[@]}"; do targets+=(".#nixosConfigurations.$h.config.system.build.toplevel"); done
           nix build --print-build-logs --keep-going --no-link "${targets[@]}"
 
-      # Runs even if the build failed, timed out or was cancelled by a newer push.
+      # Runs even if the build failed, timed out or was cancelled by a newer push. A failed
+      # upload still commits everything that doesn't depend on it, and pins are still set.
       - name: Push built paths and pin hosts
         if: ${{ always() && github.event_name != 'pull_request' }}
         run: |
+          status=0
           if [ -s /tmp/cf-nix-cache-built ]; then
-            sort -u /tmp/cf-nix-cache-built | cf-nix-cache push --stdin --logs
+            sort -u /tmp/cf-nix-cache-built | cf-nix-cache push --stdin --logs || status=$?
           fi
-          [ -f "$RUNNER_TEMP/hosts" ] || exit 0
+          [ -f "$RUNNER_TEMP/hosts" ] || exit "$status"
           while read -r h; do
             out="$(nix eval --raw ".#nixosConfigurations.$h.config.system.build.toplevel.outPath")"
-            if nix-store --check-validity "$out" 2>/dev/null; then
+            # Only pin closures that made it into the cache; otherwise keep the previous pin.
+            if nix path-info --store "$CF_NIX_CACHE_URL" "$out" >/dev/null 2>&1; then
               cf-nix-cache pin "ci-$h" "$out"
             else
-              echo "::warning::$h did not build; its previous ci-$h pin is kept"
+              echo "::warning::$h is not in the cache; its previous ci-$h pin is kept"
             fi
           done <"$RUNNER_TEMP/hosts"
+          exit "$status"
