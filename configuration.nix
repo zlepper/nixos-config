@@ -120,6 +120,9 @@
 
   programs.nix-ld.enable = true;
 
+  # Opt-in since 26.11; Plasma's kio-fuse, envfs and sshfs/rclone mounts need the fusermount wrapper.
+  programs.fuse.enable = true;
+
   # Remove once https://github.com/NixOS/nixpkgs/issues/499166 is fixed
   documentation.doc.enable = false;
 

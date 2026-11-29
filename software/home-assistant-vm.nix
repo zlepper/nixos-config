@@ -358,8 +358,8 @@ in
   # Reflect mDNS so HA's zeroconf discovery sees devices on the LAN.
   services.avahi = {
     enable = true;
-    reflector = true;
-    allowInterfaces = [
+    settings.reflector.enable-reflector = true;
+    settings.server.allow-interfaces = [
       lanInterface
       bridgeName
     ];

@@ -64,7 +64,7 @@ in
     filezilla
     postman
     snyk
-    libreoffice-fresh
+    libreoffice
     wireshark
     kubernetes-helm
     jq
