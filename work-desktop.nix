@@ -82,6 +82,7 @@ in
     pulumi
     killall
     unstable.github-copilot-cli
+    unstable.cf
   ];
 
   fonts = {
