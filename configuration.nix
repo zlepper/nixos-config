@@ -83,10 +83,8 @@
     speedcrunch
   ];
 
-  nixpkgs.config.permittedInsecurePackages = [
-    "dotnet-sdk-wrapped-7.0.410"
-    "dotnet-sdk-7.0.410"
-  ];
+  # Permit every package nixpkgs marks as insecure (knownVulnerabilities).
+  nixpkgs.config.allowInsecurePredicate = _: true;
 
   # Set vim as the default editor
   environment.variables.EDITOR = "vim";
