@@ -94,11 +94,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795674509,
-        "narHash": "sha256-mVsSoYVfJ//P3ymB8Mb/FtTJCy+HH7cfk2lSuNGunqE=",
+        "lastModified": 1796564948,
+        "narHash": "sha256-TwUHAy/NPLByQQm5goPXacOreWHQvapAr8adLOg2I70=",
         "owner": "zlepper",
         "repo": "styrhous",
-        "rev": "7732c6ef5568f4e155f259461f09ae7aca6dd739",
+        "rev": "3cd3b68684952d730322d599923a2d0f5476da9d",
         "type": "github"
       },
       "original": {
