@@ -18,6 +18,38 @@ let
   lowPriorityCommand = pkgs.writeShellScriptBin "lowprio" ''
     ${cfg.runPrefix} -- "$@"
   '';
+
+  # Podman's split cgroup mode (/etc/containers/lowprio.conf) moves every process of the
+  # caller's cgroup into a `runtime` child on each container start. Called repeatedly from
+  # one scope, it nests the whole scope one level deeper every time, and concurrent calls
+  # race. So the scope's command runs in the leaf `main`, and every podman/docker call first
+  # moves into a leaf of its own beside it, which is all that split mode then moves.
+  # crun enables the cgroup controllers along the way itself.
+  ownCgroup = ''
+    read -r cgroup </proc/self/cgroup
+    cgroup=/sys/fs/cgroup''${cgroup#0::}
+  '';
+  enterScope = pkgs.writeShellScript "lowprio-enter" ''
+    [[ ''${1-} == -- ]] && shift
+    ${ownCgroup}
+    mkdir "$cgroup/main" 2>/dev/null && echo $$ >"$cgroup/main/cgroup.procs" 2>/dev/null
+    export PATH=${containerWrappers}/bin:$PATH
+    exec "$@"
+  '';
+  containerWrappers = pkgs.symlinkJoin {
+    name = "lowprio-container-wrappers";
+    paths = map (name:
+      pkgs.writeShellScriptBin name ''
+        ${ownCgroup}
+        if [[ $cgroup == *.scope/main ]]; then
+          scope=''${cgroup%/main}
+          # Leaves of finished calls; busy ones refuse rmdir
+          rmdir "$scope"/podman-*/runtime "$scope"/podman-* 2>/dev/null
+          mkdir -p "$scope/podman-$$" && echo $$ >"$scope/podman-$$/cgroup.procs" 2>/dev/null
+        fi
+        exec /run/current-system/sw/bin/${name} "$@"
+      '') [ "podman" "docker" ];
+  };
 in
 {
   options.resourceLimits = with lib; {
@@ -40,7 +72,7 @@ in
       type = types.str;
       readOnly = true;
       internal = true;
-      description = "Shell snippet that runs the rest of the line in a low-priority scope; append `-- <command>`.";
+      description = "Shell snippet that runs the rest of the line in a low-priority scope; append `-- <command>`. The command runs in the scope's leaf cgroup `main`.";
     };
   };
 
@@ -64,7 +96,7 @@ in
             p
           ]) properties
         )
-      }'';
+      } -- ${enterScope}'';
 
     home.packages = [ lowPriorityCommand ];
   };
