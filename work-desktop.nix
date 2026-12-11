@@ -73,7 +73,6 @@ in
     python312Packages.virtualenv
     openssl
     tmux
-    pkgs.jetbrains.gateway
     gh
     ripgrep
     msbuild-structured-log-viewer

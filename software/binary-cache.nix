@@ -14,7 +14,8 @@
     enable = true;
     url = "https://cf-nix-cache.zlepper.workers.dev";
     publicKey = "cf-nix-cache-zlepper-1:jLx/XLsAoplveTJERvTMKiJOY5manU4uvBngrf7C+s4=";
-    # Push everything this machine builds, with the host key (never through the 1Password agent).
+    # Push the closure of each activated system (switch and boot), not every build (e.g. `nix develop`),
+    # with the host key (never through the 1Password agent).
     autoPush.enable = true;
   };
 }

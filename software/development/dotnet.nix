@@ -20,7 +20,7 @@ let
     hash = "sha256-OLz5p7A1OBmniuPHqK4tsA7zYWH4WYuMEL3AmvgaSbo=";
   };
 
-  rid = unstable.jetbrains.rider;
+  rid = unstable.rider;
 
   riderWithMediaInfo = pkgs.symlinkJoin {
     name = "rider";

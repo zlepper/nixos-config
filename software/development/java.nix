@@ -19,7 +19,7 @@ let
     unstable.fontconfig
   ];
 
-  idea = unstable.jetbrains.idea;
+  idea = unstable.intellij-idea;
 
   ideaWithDeps = pkgs.symlinkJoin {
     name = "idea";

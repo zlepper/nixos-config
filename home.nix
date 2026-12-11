@@ -64,7 +64,7 @@ in
     nix-tree
     xclip
     libtree
-    pkgs.jetbrains.datagrip
+    pkgs.datagrip
     kubectl
     azure-cli
     vlc

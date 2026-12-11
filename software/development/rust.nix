@@ -8,7 +8,7 @@
 let
   runtimeDeps = lib.makeLibraryPath [ pkgs.libpcap ];
 
-  rr = unstable.jetbrains.rust-rover;
+  rr = unstable.rust-rover;
 
   rust-rover = pkgs.symlinkJoin {
     name = "rust-rover";
